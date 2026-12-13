@@ -819,7 +819,14 @@
     #search-input{font-size:16px;} /* 16px未満だとiOSがフォーカス時に拡大する */
     .sb-icon-btn{width:40px;height:40px;}
     #search-results{border-radius:14px;}
-    #route-panel{border-radius:14px;max-height:calc(100dvh - var(--safe-t) - 76px - var(--sheet-peek-px,132px) - 12px);}
+    /* ルートパネルは画面の4割ほどに抑え、中をスクロールさせる（下の地図をタップして経由地を足しやすく） */
+    #route-panel{border-radius:14px;max-height:min(40dvh,calc(100dvh - var(--safe-t) - 76px - var(--sheet-peek-px,132px) - 12px));}
+    #route-panel .route-type-row{padding:8px 12px 0;}
+    #route-panel-inner{padding:6px 12px 10px;}
+    #route-panel .route-row{margin-bottom:6px;gap:6px;}
+    #route-panel .route-wp-row{margin-bottom:6px;gap:6px;}
+    /* 「ルートを検索」は欄内をスクロールしても下端に残す */
+    #route-panel .route-action-row{position:sticky;bottom:-10px;z-index:2;margin:6px -12px 0;padding:8px 12px 10px;background:var(--bg-panel);box-shadow:0 -6px 10px -8px rgba(17,24,39,0.18);}
 
     /* ── ヘッダー → 右上のフローティングボタン列 ── */
     #header{top:calc(var(--safe-t) + 68px);left:auto;right:12px;height:auto;padding:0;background:none;border:none;box-shadow:none;flex-direction:column;gap:10px;pointer-events:none;}
@@ -899,11 +906,13 @@
     .spot-act-btn{padding:6px 10px;font-size:11px;}
 
     /* ルートパネル */
-    .route-input{font-size:16px;padding:9px 10px;}
-    #route-go-btn{font-size:14px;padding:11px;}
-    .route-type-btn{font-size:12px;padding:8px 4px;}
-    #route-reset-btn{font-size:13px;padding:10px 12px;}
-    .route-icon-btn{width:36px;height:36px;}
+    .route-input{font-size:16px;padding:6px 10px;}
+    #route-go-btn{font-size:14px;padding:9px;}
+    .route-type-btn{font-size:12px;padding:6px 4px;}
+    #route-reset-btn{font-size:13px;padding:8px 12px;}
+    .route-icon-btn{width:34px;height:34px;}
+    #add-waypoint-btn{padding:7px;font-size:12px;margin-bottom:6px;}
+    #route-reverse-btn{margin:0 auto;}
     .wp-remove-btn{font-size:13px;padding:3px 6px;}
     .search-result-item{font-size:14px;padding:12px 14px;}
 
@@ -3498,11 +3507,11 @@
         <div class="wp-drag-handle" title="ドラッグで並び替え">☰</div>
         <div class="route-dot via"></div>
         <div class="route-input-wrap">
-          <input class="route-input wp-input" data-wp-idx="${i}" type="text" placeholder="経由地（入力 or 地図クリック）" value="${wp.name?wp.name+(wp.isCityWaypoint?'（市区町村経由）':''):''}" autocomplete="off">
+          <input class="route-input wp-input" data-wp-idx="${i}" type="text" placeholder="経由地を入力" value="${wp.name?wp.name+(wp.isCityWaypoint?'（市区町村経由）':''):''}" autocomplete="off">
           <div class="route-suggest wp-suggest" id="wp-suggest-${i}"></div>
         </div>
-        <button class="route-icon-btn wp-city-btn" data-wp-idx="${i}" title="都市から選択">🗺</button>
-        <button class="route-icon-btn wp-locate-btn" data-wp-idx="${i}" title="現在地">📍</button>
+        <button class="route-icon-btn wp-city-btn" data-wp-idx="${i}" title="市区町村から選択" aria-label="市区町村から選択"><svg class="btn-icon" width="18" height="18"><use href="#i-map"/></svg></button>
+        <button class="route-icon-btn wp-locate-btn" data-wp-idx="${i}" title="現在地" aria-label="現在地"><svg class="btn-icon" width="18" height="18"><use href="#i-locate"/></svg></button>
         <button class="wp-remove-btn" data-wp-idx="${i}" title="削除">✕</button>
       </div>`).join('');
 
@@ -3623,9 +3632,26 @@
   $('add-waypoint-btn').addEventListener('click',()=>{
     routeWaypoints.push({coord:null,name:'',isCityWaypoint:false,cityCode:null});
     renderWaypoints();
-    const inputs=$('route-waypoints').querySelectorAll('.wp-input');
-    if(inputs.length) inputs[inputs.length-1].focus();
+    const idx=routeWaypoints.length-1;
+    if(isSheetMode()){
+      // スマホ: キーボードで地図が隠れないよう、入力欄にはフォーカスせず「地図タップで設定」待ちにする
+      setActiveInput('wp-'+idx);
+      scrollRouteRowIntoView(idx);
+    } else {
+      const inputs=$('route-waypoints').querySelectorAll('.wp-input');
+      if(inputs.length) inputs[inputs.length-1].focus();
+    }
   });
+  // 経由地の行をルートパネル内で見える位置までスクロール（パネル外のページはスクロールさせない）
+  function scrollRouteRowIntoView(idx){
+    const row=$('route-waypoints').querySelector(`.route-wp-row[data-wp-idx="${idx}"]`);
+    const box=$('route-panel-inner');
+    if(!row||!box) return;
+    const r=row.getBoundingClientRect(),b=box.getBoundingClientRect();
+    const actH=(box.querySelector('.route-action-row')||{}).offsetHeight||0; // 下端に貼り付く検索ボタンの分
+    if(r.top<b.top+4) box.scrollTop-=b.top+4-r.top;
+    else if(r.bottom>b.bottom-actH-4) box.scrollTop+=r.bottom-(b.bottom-actH-4);
+  }
 
   // D-1 最適化ボタン
   $('route-optimize-btn').addEventListener('click',optimizeRouteForUnvisited);
@@ -3837,6 +3863,7 @@
         routeWaypoints[idx].isCityWaypoint=isCityWaypoint;
         routeWaypoints[idx].cityCode=cityCode;
         renderWaypoints();
+        scrollRouteRowIntoView(idx);
       }
     }
     updateRoutePreview();

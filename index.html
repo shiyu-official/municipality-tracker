@@ -819,14 +819,21 @@
     #search-input{font-size:16px;} /* 16px未満だとiOSがフォーカス時に拡大する */
     .sb-icon-btn{width:40px;height:40px;}
     #search-results{border-radius:14px;}
-    /* ルートパネルは画面の4割ほどに抑え、中をスクロールさせる（下の地図をタップして経由地を足しやすく） */
-    #route-panel{border-radius:14px;max-height:min(40dvh,calc(100dvh - var(--safe-t) - 76px - var(--sheet-peek-px,132px) - 12px));}
-    #route-panel .route-type-row{padding:8px 12px 0;}
-    #route-panel-inner{padding:6px 12px 10px;}
-    #route-panel .route-row{margin-bottom:6px;gap:6px;}
-    #route-panel .route-wp-row{margin-bottom:6px;gap:6px;}
+    /* ルートパネルは画面の2割ほどに抑え、中をスクロールさせる（下の地図をタップして経由地を足しやすく） */
+    #route-panel{border-radius:14px;max-height:min(max(176px,21dvh),calc(100dvh - var(--safe-t) - 76px - var(--sheet-peek-px,132px) - 12px));}
+    #route-panel .route-type-row{padding:6px 10px 0;gap:6px;}
+    #route-panel .route-type-btn{padding:4px;}
+    #route-panel-inner{padding:6px 10px 6px;}
+    #route-panel .route-row{margin-bottom:4px;gap:4px;}
+    #route-panel .route-wp-row{margin-bottom:4px;gap:4px;}
+    #route-panel .route-input{padding:5px 9px;}
+    #route-panel .route-icon-btn{width:32px;height:32px;}
+    #route-panel #add-waypoint-btn{padding:5px;margin-bottom:4px;}
+    #route-panel #route-reverse-btn{width:22px;height:22px;}
     /* 「ルートを検索」は欄内をスクロールしても下端に残す */
-    #route-panel .route-action-row{position:sticky;bottom:-10px;z-index:2;margin:6px -12px 0;padding:8px 12px 10px;background:var(--bg-panel);box-shadow:0 -6px 10px -8px rgba(17,24,39,0.18);}
+    #route-panel .route-action-row{position:sticky;bottom:-6px;z-index:2;margin:4px -10px 0;padding:5px 10px 6px;background:var(--bg-panel);box-shadow:0 -6px 10px -8px rgba(17,24,39,0.18);}
+    #route-panel #route-go-btn{padding:7px;}
+    #route-panel #route-reset-btn{padding:6px 12px;}
 
     /* ── ヘッダー → 右上のフローティングボタン列 ── */
     #header{top:calc(var(--safe-t) + 68px);left:auto;right:12px;height:auto;padding:0;background:none;border:none;box-shadow:none;flex-direction:column;gap:10px;pointer-events:none;}

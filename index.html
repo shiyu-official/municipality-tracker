@@ -1280,7 +1280,6 @@
   </div>
 </div>
 
-<script src="https://unpkg.com/topojson-client@3"></script>
 <script>
 // 初期化中に失敗したら、読み込み画面に理由を出す（無言で止まらないように）
 (function(){
@@ -1573,9 +1572,64 @@
       return await cachedFetchJson(GEO_URL_FULL,opts);
     }
   }
-  function topoToFeatures(topo){
-    const name=Object.keys(topo.objects)[0];
-    return topojson.feature(topo,topo.objects[name]).features;
+  // TopoJSON → コンパクトな市区町村レコード
+  //   {properties, polys:[[外周Float64Array, 穴...], ...], bbox:[minLng,minLat,maxLng,maxLat]}
+  // 座標は [lng,lat,lng,lat,...] の Float64Array。GeoJSON（点ごとに配列オブジェクト）の
+  // 1/4〜1/5 程度のメモリで済む。GeoJSON が必要な所では recToGeoJsonFeature で都度作る。
+  function topoToRecords(topo){
+    const tf=topo.transform;
+    const sx=tf?tf.scale[0]:1, sy=tf?tf.scale[1]:1, tx=tf?tf.translate[0]:0, ty=tf?tf.translate[1]:0;
+    const arcs=topo.arcs.map(a=>{
+      const out=new Float64Array(a.length*2);
+      let x=0,y=0;
+      for(let i=0;i<a.length;i++){
+        if(tf){x+=a[i][0];y+=a[i][1];}else{x=a[i][0];y=a[i][1];}
+        out[2*i]=x*sx+tx; out[2*i+1]=y*sy+ty;
+      }
+      return out;
+    });
+    function ring(idxs){
+      let total=0;
+      for(const i of idxs) total+=arcs[i<0?~i:i].length/2;
+      total-=idxs.length-1; // 連結部の重複点
+      const n4=Math.max(total,4); // GeoJSONの輪は4点以上必要（潰れた輪は先頭点で埋める。topojson-clientと同じ）
+      const out=new Float64Array(n4*2);
+      let k=0;
+      idxs.forEach((i,n)=>{
+        const a=arcs[i<0?~i:i], len=a.length/2, rev=i<0;
+        for(let j=(n>0?1:0);j<len;j++){
+          const s=rev?len-1-j:j;
+          out[k++]=a[2*s]; out[k++]=a[2*s+1];
+        }
+      });
+      while(k<out.length){out[k]=out[0];out[k+1]=out[1];k+=2;}
+      return out;
+    }
+    const obj=topo.objects[Object.keys(topo.objects)[0]];
+    const recs=[];
+    for(const g of obj.geometries){
+      let polys=null;
+      if(g.type==='Polygon') polys=[g.arcs.map(ring)];
+      else if(g.type==='MultiPolygon') polys=g.arcs.map(p=>p.map(ring));
+      recs.push({properties:g.properties||{},polys,bbox:polys?ringsBBox(polys):null});
+    }
+    return recs;
+  }
+  function ringsBBox(polys){
+    let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+    for(const p of polys) for(const r of p) for(let i=0;i<r.length;i+=2){
+      const x=r[i],y=r[i+1];
+      if(x<minX)minX=x;if(x>maxX)maxX=x;if(y<minY)minY=y;if(y>maxY)maxY=y;
+    }
+    return [minX,minY,maxX,maxY];
+  }
+  function ringToArray(r){
+    const out=new Array(r.length/2);
+    for(let i=0,k=0;i<r.length;i+=2,k++) out[k]=[r[i],r[i+1]];
+    return out;
+  }
+  function recToGeoJsonFeature(rec){
+    return {type:'Feature',properties:rec.properties,geometry:{type:'MultiPolygon',coordinates:rec.polys.map(p=>p.map(ringToArray))}};
   }
 
   // ── Data ──
@@ -1588,8 +1642,8 @@
     fetch('data/visited_cities.json').then(r=>r.json())
   ]);
   $('loading-status').textContent='データを解析中...';
-  // topo本体はここで手放す（GeoJSON化後は不要。メモリ節約）
-  const geoData={type:'FeatureCollection',features:topoToFeatures(loTopo)};
+  // topo本体はここで手放す（レコード化後は不要。メモリ節約）
+  const geoData={features:topoToRecords(loTopo)};
   // スマホでは旧バージョンが保存した詳細版のキャッシュ（パース済みオブジェクト）を削除して容量を空ける
   if(IS_MOBILE){
     openCacheDB().then(db=>idbDelete(db,'data/municipalities.topojson')).catch(()=>{});
@@ -1598,21 +1652,10 @@
   // ── 市区町村コード別インデックス（点の内外判定・重心・ズーム用） ──
   // geometryが欠損/空のfeatureは最適化や境界検査で使えないため除外
   // bbox を持たせて、点の内外判定で無関係なポリゴンを即スキップする
+  // 中身は topoToRecords のレコード（GeoJSONではない）
   const _geoFeaturesByCode={};
   const _geoBBoxByCode={};
   let _geoFeatureList=[];
-  function computeBBox(coords){
-    let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
-    (function walk(a){
-      if(typeof a[0]==='number'){
-        if(a[0]<minX)minX=a[0];if(a[0]>maxX)maxX=a[0];
-        if(a[1]<minY)minY=a[1];if(a[1]>maxY)maxY=a[1];
-        return;
-      }
-      for(const x of a) walk(x);
-    })(coords);
-    return [minX,minY,maxX,maxY];
-  }
   function buildGeoIndex(features){
     for(const k of Object.keys(_geoFeaturesByCode)) delete _geoFeaturesByCode[k];
     for(const k of Object.keys(_geoBBoxByCode)) delete _geoBBoxByCode[k];
@@ -1621,8 +1664,7 @@
     for(const f of features){
       const code=f.properties&&f.properties.N03_007;
       if(!code) continue;
-      if(!f.geometry||!f.geometry.coordinates){skipped++;continue;}
-      f.bbox=computeBBox(f.geometry.coordinates);
+      if(!f.polys||!f.bbox){skipped++;continue;}
       if(!_geoFeaturesByCode[code]) _geoFeaturesByCode[code]=[];
       _geoFeaturesByCode[code].push(f);
       const b=_geoBBoxByCode[code];
@@ -1783,57 +1825,101 @@
   // GeoJSON市区町村ポリゴン
   $('loading-status').textContent=`市区町村ポリゴンを描画中...(${geoData.features.length}件)`;
   await new Promise(r=>setTimeout(r,50)); // UI更新を待つ
-  // 広域用レイヤー（常に保持）と詳細用レイヤー（拡大したとき初めて読み込む）の2枚構成。
+  // 広域用レイヤー（全市区町村・常に保持）と詳細用レイヤー（拡大時のみ・画面付近の市区町村だけ）の2枚構成。
+  // 詳細版を全国分 Google Maps に渡すと、引きに戻したとき全国の描き直しと重なってメモリ不足で落ちるため、
+  // 詳細レイヤーには「表示範囲＋余白」に掛かる市区町村だけを出し入れする。
   // 既存コードからは geoDataLayer という1枚のレイヤーに見えるよう、薄いラッパーで包む。
   const geoLayerLo=new google.maps.Data();
-  geoLayerLo.addGeoJson(geoData);
-  geoData.features=null; // GeoJSONの座標配列はインデックス側だけが持つ（二重保持しない）
-  let geoLayerHi=null;
-  let geoHiLoading=null;
+  {
+    // GeoJSONは追加の間だけ作り、すぐ手放す（Google Maps側とインデックス側で二重保持しない）
+    const CHUNK=200;
+    for(let i=0;i<geoData.features.length;i+=CHUNK){
+      geoLayerLo.addGeoJson({type:'FeatureCollection',features:geoData.features.slice(i,i+CHUNK).filter(r=>r.polys).map(recToGeoJsonFeature)});
+    }
+  }
+  geoData.features=null;
+  const geoLayerHi=new google.maps.Data();
+  let geoHiReady=false;     // 詳細版レコードを読み込み済みか
+  let geoHiLoading=false;
   let geoHiFailedAt=0;
+  let geoHiActive=false;    // 詳細レイヤーを表示中か
   let geoLayerVisible=true;
   let _geoStyleFn=null;
   const _geoLayerListeners=[];
-  const _geoCityOverrides=new Map(); // code -> style（現在地ハイライトなど、詳細レイヤー読込後にも再適用）
-  function geoLayers(){return geoLayerHi?[geoLayerLo,geoLayerHi]:[geoLayerLo];}
+  const _geoCityOverrides=new Map(); // code -> style（現在地ハイライトなど。詳細レイヤーに後から出す市区町村にも適用）
+  const _hiShown=new Map();          // code -> 詳細レイヤーに出している Data.Feature[]
+  function geoLayers(){return [geoLayerLo,geoLayerHi];}
+
+  // 詳細レイヤーの中身を表示範囲に合わせて出し入れする
+  function refreshHiFeatures(){
+    if(!geoHiReady) return;
+    const b=map.getBounds();
+    if(!b) return;
+    const sw=b.getSouthWest(),ne=b.getNorthEast();
+    const w=sw.lng(),e=ne.lng(),s=sw.lat(),n=ne.lat();
+    const dx=e-w,dy=n-s;
+    // 追加は表示範囲の上下左右 50%、削除は 100% より外に出たもの（パン中の欠けと出し入れの往復を防ぐ）
+    const add=[w-dx*0.5,s-dy*0.5,e+dx*0.5,n+dy*0.5];
+    const keep=[w-dx,s-dy,e+dx,n+dy];
+    const hit=(bb,r)=>!(bb[2]<r[0]||bb[0]>r[2]||bb[3]<r[1]||bb[1]>r[3]);
+    for(const [code,feats] of _hiShown){
+      const bb=_geoBBoxByCode[code];
+      if(!bb||!hit(bb,keep)){
+        for(const f of feats) geoLayerHi.remove(f);
+        _hiShown.delete(code);
+      }
+    }
+    for(const code in _geoFeaturesByCode){
+      if(_hiShown.has(code)) continue;
+      const bb=_geoBBoxByCode[code];
+      if(!bb||!hit(bb,add)) continue;
+      const feats=geoLayerHi.addGeoJson({type:'FeatureCollection',features:_geoFeaturesByCode[code].map(recToGeoJsonFeature)});
+      const ov=_geoCityOverrides.get(code);
+      if(ov) for(const f of feats) geoLayerHi.overrideStyle(f,ov);
+      _hiShown.set(code,feats);
+    }
+  }
+  function clearHiFeatures(){
+    for(const feats of _hiShown.values()) for(const f of feats) geoLayerHi.remove(f);
+    _hiShown.clear();
+  }
+
   function syncGeoLayers(){
     const z=map.getZoom()||0;
     const wantHi=z>=LOD_ZOOM;
-    const useHi=wantHi&&!!geoLayerHi;
-    const hiMap=geoLayerVisible&&useHi?map:null;
-    const loMap=geoLayerVisible&&!useHi?map:null;
-    // 切替時のちらつきを抑えるため、先に表示する側を載せてから外す
-    if(geoLayerHi&&geoLayerHi.getMap()!==hiMap&&hiMap) geoLayerHi.setMap(hiMap);
-    if(geoLayerLo.getMap()!==loMap) geoLayerLo.setMap(loMap);
-    if(geoLayerHi&&geoLayerHi.getMap()!==hiMap&&!hiMap) geoLayerHi.setMap(null);
-    if(wantHi&&geoLayerVisible) ensureHiLayer();
+    const useHi=geoLayerVisible&&wantHi&&geoHiReady;
+    if(useHi){
+      refreshHiFeatures();
+      // 切替時のちらつきを抑えるため、先に詳細を載せてから広域を外す
+      if(!geoHiActive){geoLayerHi.setMap(map);geoHiActive=true;}
+      if(geoLayerLo.getMap()) geoLayerLo.setMap(null);
+    } else {
+      if(geoLayerVisible&&!geoLayerLo.getMap()) geoLayerLo.setMap(map);
+      if(!geoLayerVisible&&geoLayerLo.getMap()) geoLayerLo.setMap(null);
+      if(geoHiActive){
+        // 引きに戻したら詳細の形状は Google Maps から全部外してメモリを返す
+        geoLayerHi.setMap(null);
+        clearHiFeatures();
+        geoHiActive=false;
+      }
+    }
+    if(wantHi&&geoLayerVisible) ensureHiData();
   }
-  function applyCityOverridesTo(layer){
-    if(_geoCityOverrides.size===0) return;
-    layer.forEach(f=>{
-      const s=_geoCityOverrides.get(f.getProperty('N03_007'));
-      if(s) layer.overrideStyle(f,s);
-    });
-  }
-  function ensureHiLayer(){
-    if(geoLayerHi||geoHiLoading) return;
+  function ensureHiData(){
+    if(geoHiReady||geoHiLoading) return;
     if(geoHiFailedAt&&Date.now()-geoHiFailedAt<30000) return; // 失敗直後は連打しない
-    geoHiLoading=(async()=>{
+    geoHiLoading=true;
+    (async()=>{
       try{
         const topo=await fetchTopoWithFallback(GEO_URL_HI);
-        const features=topoToFeatures(topo);
-        const layer=new google.maps.Data();
-        layer.addGeoJson({type:'FeatureCollection',features});
-        if(_geoStyleFn) layer.setStyle(_geoStyleFn);
-        for(const [ev,cb] of _geoLayerListeners) layer.addListener(ev,cb);
-        applyCityOverridesTo(layer);
-        buildGeoIndex(features); // 内外判定も詳細版に切替（広域版の座標は解放される）
-        geoLayerHi=layer;
+        // 内外判定・重心なども詳細版に切替（広域版のレコードは解放される）
+        buildGeoIndex(topoToRecords(topo));
+        geoHiReady=true;
       }catch(e){
-        console.warn('[geo] detail layer load failed:',e);
+        console.warn('[geo] detail data load failed:',e);
         geoHiFailedAt=Date.now();
       }finally{
-        geoHiLoading=null;
+        geoHiLoading=false;
       }
       syncGeoLayers();
     })();
@@ -1846,7 +1932,7 @@
     overrideStyle(f,s){for(const l of geoLayers()) if(l.contains(f)) l.overrideStyle(f,s);},
     revertStyle(f){for(const l of geoLayers()) if(!f||l.contains(f)) l.revertStyle(f);},
     forEach(cb){for(const l of geoLayers()) l.forEach(cb);},
-    // 市区町村単位のスタイル上書き（両レイヤーに適用し、後から読み込むレイヤーにも引き継ぐ）
+    // 市区町村単位のスタイル上書き（両レイヤーに適用し、後から詳細レイヤーに出す分にも引き継ぐ）
     setCityOverride(code,style){
       _geoCityOverrides.set(code,style);
       for(const l of geoLayers()) l.forEach(f=>{if(f.getProperty('N03_007')===code) l.overrideStyle(f,style);});
@@ -1858,6 +1944,13 @@
   };
   syncGeoLayers();
   map.addListener('zoom_changed',syncGeoLayers);
+  // パン・ズーム後に詳細レイヤーの中身を更新（移動中も間引いて追従）
+  let _hiRefreshTimer=null;
+  map.addListener('bounds_changed',()=>{
+    if(!geoHiActive||_hiRefreshTimer) return;
+    _hiRefreshTimer=setTimeout(()=>{_hiRefreshTimer=null;if(geoHiActive) refreshHiFeatures();},250);
+  });
+  map.addListener('idle',()=>{if(geoHiActive) refreshHiFeatures();});
   await new Promise(r=>setTimeout(r,50)); // 描画を待つ
 
   // レベルフィルタ: どのレベルを色付き表示するか（デフォは全OFF=チェックなし）
@@ -3257,12 +3350,13 @@
     const rings=[];
     const features=_geoFeaturesByCode[code]||[];
     for(const f of features){
-      const geom=f&&f.geometry;
-      if(!geom||!geom.coordinates) continue;
-      if(geom.type==='Polygon'){
-        rings.push(geom.coordinates[0].map(c=>[c[1],c[0]]));
-      } else if(geom.type==='MultiPolygon'){
-        for(const poly of geom.coordinates) rings.push(poly[0].map(c=>[c[1],c[0]]));
+      if(!f||!f.polys) continue;
+      for(const poly of f.polys){
+        const r=poly[0];
+        if(!r) continue;
+        const ring=new Array(r.length/2);
+        for(let i=0,k=0;i<r.length;i+=2,k++) ring[k]=[r[i+1],r[i]]; // [lat,lng]
+        rings.push(ring);
       }
     }
     return rings;
@@ -3272,11 +3366,11 @@
     let sumLat=0,sumLng=0,count=0;
     const features=_geoFeaturesByCode[code]||[];
     for(const f of features){
-      // geometry が null/undefined、coordinates が null の feature はスキップ
-      // （topojson→geojson変換でごく稀に発生）
-      if(!f||!f.geometry||!f.geometry.coordinates) continue;
-      const flat=flattenCoords(f.geometry.coordinates);
-      for(const c of flat){sumLng+=c[0];sumLat+=c[1];count++;}
+      // 形状の無いレコードはスキップ
+      if(!f||!f.polys) continue;
+      for(const poly of f.polys) for(const r of poly){
+        for(let i=0;i<r.length;i+=2){sumLng+=r[i];sumLat+=r[i+1];count++;}
+      }
     }
     if(count===0) return null;
     return [sumLat/count,sumLng/count];
@@ -3391,7 +3485,7 @@
     const features=_geoFeaturesByCode[cityCode]||[];
     for(const f of features){
       const dl=new google.maps.Data({map:map});
-      dl.addGeoJson({type:'FeatureCollection',features:[f]});
+      dl.addGeoJson({type:'FeatureCollection',features:[recToGeoJsonFeature(f)]});
       dl.setStyle({fillColor:color,fillOpacity:0.35,strokeColor:color,strokeWeight:2.5,strokeOpacity:0.8,clickable:false});
       routePreviewMarkers.push(dl);
     }
@@ -3567,19 +3661,20 @@
     return null;
   }
   function isPointInFeature(latlng,feature){
-    if(!feature||!feature.geometry||!feature.geometry.type) return false;
+    // feature: topoToRecords のレコード
+    if(!feature||!feature.polys) return false;
     const b=feature.bbox;
     if(b&&(latlng.lng<b[0]||latlng.lng>b[2]||latlng.lat<b[1]||latlng.lat>b[3])) return false;
-    const t=feature.geometry.type,c=feature.geometry.coordinates;
-    if(t==='Polygon') return isPointInPolygon(latlng,c);
-    if(t==='MultiPolygon'){for(const p of c){if(isPointInPolygon(latlng,p)) return true;}}
+    for(const p of feature.polys){if(isPointInPolygon(latlng,p)) return true;}
     return false;
   }
-  function isPointInPolygon(latlng,polyCoords){
-    const ring=polyCoords[0];if(!ring) return false;
+  function isPointInPolygon(latlng,poly){
+    // poly[0] = 外周（[lng,lat,...] の Float64Array）。穴は従来どおり考慮しない
+    const r=poly[0];if(!r||r.length<6) return false;
     const x=latlng.lng,y=latlng.lat;let inside=false;
-    for(let i=0,j=ring.length-1;i<ring.length;j=i++){
-      const xi=ring[i][0],yi=ring[i][1],xj=ring[j][0],yj=ring[j][1];
+    const n=r.length;
+    for(let i=0,j=n-2;i<n;j=i,i+=2){
+      const xi=r[i],yi=r[i+1],xj=r[j],yj=r[j+1];
       if((yi>y)!==(yj>y)&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi)) inside=!inside;
     }
     return inside;
@@ -4369,7 +4464,7 @@
       for(const[code,features] of Object.entries(_geoFeaturesByCode)){
         if(passedCodes.has(code)) continue;
         for(const f of features){
-          if(!f||!f.geometry||!f.geometry.type) continue;
+          if(!f||!f.polys) continue;
           try{
             if(isPointInFeature(latlng,f)){passedCodes.add(code);break;}
           }catch(e){}

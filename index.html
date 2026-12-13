@@ -1282,6 +1282,27 @@
 
 <script src="https://unpkg.com/topojson-client@3"></script>
 <script>
+// 初期化中に失敗したら、読み込み画面に理由を出す（無言で止まらないように）
+(function(){
+  function showInitError(err){
+    const st=document.getElementById('loading-status');
+    if(!st||!document.getElementById('loading')) return; // 初期化完了後のエラーは対象外
+    const msg=(err&&err.message)||String(err||'不明なエラー');
+    st.innerHTML='';
+    st.style.cssText='color:var(--danger);text-align:center;line-height:1.7;max-width:320px;padding:0 16px;';
+    st.append('読み込みに失敗しました',document.createElement('br'),msg,document.createElement('br'));
+    const btn=document.createElement('button');
+    btn.textContent='再読み込み';
+    btn.style.cssText='margin-top:10px;padding:8px 20px;border-radius:8px;border:1px solid var(--border);background:var(--bg-panel);color:var(--text);font:inherit;cursor:pointer;';
+    btn.onclick=()=>location.reload();
+    st.append(btn);
+    const loader=document.querySelector('#loading .loader');
+    if(loader) loader.style.display='none';
+  }
+  window.addEventListener('unhandledrejection',e=>showInitError(e.reason));
+  // 外部スクリプト由来の詳細不明なエラー（e.error が null）は無視する
+  window.addEventListener('error',e=>{if(e.error) showInitError(e.error);});
+})();
 (async function(){
   const $=id=>document.getElementById(id);
 
@@ -1541,6 +1562,17 @@
   const LOD_ZOOM=10;
   const GEO_URL_LO='data/municipalities_lo.topojson';
   const GEO_URL_HI=IS_MOBILE?'data/municipalities_mid.topojson':'data/municipalities.topojson';
+  const GEO_URL_FULL='data/municipalities.topojson';
+  // 簡略化ファイルが置かれていない（未アップロード等）場合は元データで代用して表示を続ける
+  async function fetchTopoWithFallback(url,opts){
+    try{
+      return await cachedFetchJson(url,opts);
+    }catch(e){
+      if(url===GEO_URL_FULL) throw e;
+      console.warn(`[geo] ${url} を読み込めないため ${GEO_URL_FULL} で代用します:`,e);
+      return await cachedFetchJson(GEO_URL_FULL,opts);
+    }
+  }
   function topoToFeatures(topo){
     const name=Object.keys(topo.objects)[0];
     return topojson.feature(topo,topo.objects[name]).features;
@@ -1552,7 +1584,7 @@
   // visited_cities.jsonは更新頻度が高いため通常fetch
   // 軌跡データ（tracks.geojson）は個人情報保護のため公開・表示しない
   const [loTopo,visitedData]=await Promise.all([
-    cachedFetchJson(GEO_URL_LO,{label:'市区町村データを読み込み中...'}),
+    fetchTopoWithFallback(GEO_URL_LO,{label:'市区町村データを読み込み中...'}),
     fetch('data/visited_cities.json').then(r=>r.json())
   ]);
   $('loading-status').textContent='データを解析中...';
@@ -1788,7 +1820,7 @@
     if(geoHiFailedAt&&Date.now()-geoHiFailedAt<30000) return; // 失敗直後は連打しない
     geoHiLoading=(async()=>{
       try{
-        const topo=await cachedFetchJson(GEO_URL_HI);
+        const topo=await fetchTopoWithFallback(GEO_URL_HI);
         const features=topoToFeatures(topo);
         const layer=new google.maps.Data();
         layer.addGeoJson({type:'FeatureCollection',features});

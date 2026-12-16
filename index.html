@@ -437,6 +437,13 @@
   .detail-header{padding:8px 10px;margin-bottom:4px;}
   .detail-header .dh-name{font-size:16px;font-weight:700;color:var(--text-bright);}
   .detail-header .dh-stats{font-size:11px;color:var(--text-dim);font-family:var(--font-num);margin-top:4px;line-height:1.6;}
+  .dh-kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;}
+  .dh-kpi{display:flex;flex-direction:column;gap:2px;padding:10px 12px;background:var(--bg);border:1px solid var(--border-light);border-radius:var(--radius-sm);min-width:0;}
+  .dh-kpi-label{font-size:11px;font-weight:500;color:var(--text-dim);letter-spacing:0.04em;}
+  .dh-kpi-value{font-family:var(--font-num);font-size:22px;font-weight:700;color:var(--text-bright);letter-spacing:-0.02em;line-height:1.15;}
+  .dh-kpi-value.accent{color:var(--accent);}
+  .dh-kpi-value small{font-size:13px;font-weight:600;margin-left:1px;}
+  .dh-kpi-sub{font-size:11px;color:var(--text-dim);font-family:var(--font-num);}
 
   #map-container{position:fixed;top:54px;left:320px;right:0;bottom:0;transition:left 0.3s ease;}
   #sidebar.collapsed ~ #map-container{left:0;}
@@ -961,6 +968,139 @@
   .spot-header-stats{padding:10px 14px;border-bottom:1px solid var(--border-light);display:flex;gap:8px;flex-wrap:wrap;}
   .spot-stat-chip{display:flex;align-items:center;gap:4px;background:var(--bg);border:1px solid var(--border);border-radius:16px;padding:3px 10px;font-size:10px;}
   .spot-stat-chip .sv{font-weight:700;font-family:var(--font-num);color:var(--accent);}
+
+  /* 出典表記（国土数値情報） */
+  .data-credit{display:none;}
+
+  /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+     PC（769px 以上）: 統計サイト風の落ち着いたレイアウト
+     - ヘッダー: ロゴ + 指標（ラベル上・数値下）を区切り線で並べる
+     - サイドバー: 360px、文字は最小 11px、操作部品の高さと角丸を統一
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+  @media(min-width:769px){
+    :root{--header-h:60px;--sidebar-w:360px;}
+
+    /* ── ヘッダー ── */
+    #header{height:var(--header-h);padding:0 20px;gap:0;box-shadow:none;border-bottom:1px solid var(--border);}
+    #header h1{gap:10px;font-size:17px;padding-right:24px;margin-right:8px;border-right:1px solid var(--border-light);height:32px;}
+    #header h1 .brand-mark{width:32px;height:32px;}
+    #header h1 .brand-sub{font-size:10.5px;letter-spacing:0.08em;margin-top:1px;}
+    .stat-chips{gap:0;overflow:visible;}
+    .stat-chip{display:grid;grid-template-columns:repeat(3,auto);align-items:baseline;justify-content:start;column-gap:3px;row-gap:1px;background:none;border:none;border-radius:0;padding:0 22px;font-size:12px;}
+    .stat-chip + .stat-chip{border-left:1px solid var(--border-light);}
+    .stat-chip > .label:first-child{grid-column:1/-1;font-size:11px;font-weight:500;letter-spacing:0.04em;line-height:1.2;}
+    .stat-chip .value{font-size:13px;color:var(--text-dim);font-weight:500;line-height:1.2;}
+    .stat-chip .value.large{font-size:19px;color:var(--text-bright);font-weight:700;letter-spacing:-0.01em;}
+    .stat-chip #stat-rate{color:var(--accent);}
+    .stat-chip #stat-sep{font-family:var(--font-num);font-size:13px;}
+    .stat-chip #stat-range{font-size:13px;color:var(--text);padding-top:4px;}
+    #layer-menu-btn,#theme-toggle-btn{width:36px;height:36px;border-radius:var(--radius-sm);background:var(--bg-panel);border:1px solid var(--border);color:var(--text-dim);}
+    #layer-menu-btn{margin-right:8px;}
+    #layer-menu-btn:hover,#theme-toggle-btn:hover{color:var(--accent);border-color:var(--accent);background:var(--accent-light);}
+    #layer-menu-panel{top:calc(var(--header-h) + 8px);right:20px;border-radius:var(--radius-md);padding:12px 14px;min-width:220px;}
+    .lmp-section-title{font-size:11px;letter-spacing:0.06em;}
+    .lmp-item{font-size:13px;padding:6px 8px;}
+    .lmp-btn{font-size:12px;padding:8px 10px;border-radius:var(--radius-sm);}
+
+    /* ── 地図・浮遊部品の位置 ── */
+    #sidebar{top:var(--header-h);width:var(--sidebar-w);}
+    #sidebar.collapsed{transform:translateX(calc(-1 * var(--sidebar-w)));}
+    #map-container{top:var(--header-h);left:var(--sidebar-w);}
+    /* 検索欄・現在地バー・地図タップ案内は「地図の中央」に置く（サイドバーに重ならないように） */
+    #search-panel{position:absolute;top:14px;width:460px;max-width:calc(100% - 48px);}
+    #search-box-wrap{height:46px;}
+    #geo-statusbar{top:calc(var(--header-h) + 70px);left:calc(var(--sidebar-w) + (100vw - var(--sidebar-w)) / 2);max-width:calc(100vw - var(--sidebar-w) - 48px);}
+    .map-pick-hint{left:calc(var(--sidebar-w) + (100vw - var(--sidebar-w)) / 2);}
+    body.sidebar-collapsed #geo-statusbar,body.sidebar-collapsed .map-pick-hint{left:50%;}
+    #sidebar-toggle{top:calc(var(--header-h) + 14px);left:var(--sidebar-w);width:22px;height:48px;border-radius:0 var(--radius-sm) var(--radius-sm) 0;box-shadow:2px 1px 6px rgba(17,24,39,0.08);color:var(--text-dim);padding:0;}
+    #sidebar-toggle svg{transition:transform 0.3s ease;}
+    #sidebar-toggle:hover{color:var(--accent);}
+    #sidebar.collapsed + #sidebar-toggle svg{transform:rotate(180deg);}
+
+    /* ── サイドバー: タブ ── */
+    .sidebar-tabs{padding:0 8px;}
+    .sidebar-tab{padding:14px 4px 12px;font-size:13px;}
+
+    /* ── サイドバー: 絞り込み部 ── */
+    .sidebar-header{padding:14px 16px 12px;border-bottom:1px solid var(--border-light);}
+    #pref-search{height:38px;padding:0 12px 0 36px;font-size:13px;border-radius:var(--radius-sm);background-color:var(--bg);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238891a2' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:12px center;transition:border-color 0.12s,box-shadow 0.12s;}
+    #pref-search:focus{box-shadow:0 0 0 3px var(--accent-light);}
+    .sidebar-header .control-row{margin-top:8px !important;gap:8px;}
+    .sort-select{height:34px;padding:0 10px;font-size:12px;border-radius:var(--radius-sm);}
+    /* 踏破/制覇モード: セグメント切替 */
+    .control-row:has(.ctrl-btn){gap:2px;padding:3px;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-sm);}
+    .ctrl-btn{height:28px;padding:0 8px;font-size:12px;border:none;border-radius:6px;background:transparent;transition:background 0.12s,color 0.12s;}
+    .ctrl-btn:hover{color:var(--text);}
+    .ctrl-btn.active{background:var(--bg-panel);color:var(--accent);font-weight:700;box-shadow:0 1px 2px rgba(17,24,39,0.10),0 0 0 1px var(--border-light);}
+    .filter-chips{gap:6px;margin-top:10px !important;flex-wrap:nowrap;}
+    .filter-chip{flex:1 1 auto;min-width:0;height:28px;padding:0 6px;font-size:12px;border-radius:999px;}
+
+    /* ── サイドバー: 一覧 ── */
+    #sidebar-content{padding:6px 8px 12px;}
+    #sidebar *{scrollbar-width:thin;scrollbar-color:var(--border) transparent;}
+    .pref-item{padding:10px 12px;gap:14px;border-radius:var(--radius-md);}
+    .pref-item + .pref-item{margin-top:1px;}
+    .pref-rate-ring{width:44px;height:44px;font-size:12px;}
+    .pref-rate-ring svg{width:44px;height:44px;}
+    .pref-name{font-size:14px;font-weight:700;letter-spacing:0.02em;}
+    .pref-rates{font-size:11.5px;margin-top:3px;gap:12px;}
+    .pref-bar{margin-top:6px;gap:2px;}
+    .pref-bar-seg{height:5px;border-radius:3px;}
+    .city-item{padding:9px 12px;gap:10px;border-radius:var(--radius-sm);}
+    .city-lv{width:12px;height:12px;border-radius:3px;}
+    .city-name{font-size:13px;}
+    .city-meta{font-size:11px;margin-top:2px;}
+    .city-score{font-size:12px;}
+    .back-btn{height:32px;padding:0 12px;font-size:12px;border-radius:var(--radius-sm);margin:6px 4px 10px;background:var(--bg-panel);}
+    .back-btn:hover{border-color:var(--accent);color:var(--accent);}
+    .detail-header{padding:4px 12px 12px;margin-bottom:6px;border-bottom:1px solid var(--border-light);}
+    .detail-header .dh-name{font-size:20px;letter-spacing:0.02em;}
+
+    /* ── 保存ルート・スポット・統計 ── */
+    #tab-routes > div:first-child{padding:12px 12px 4px !important;}
+    #sr-sort-select{height:34px;padding:0 10px !important;font-size:12px !important;border-radius:var(--radius-sm) !important;}
+    .saved-routes-list{padding:6px 8px;}
+    .sr-name{font-size:13px;}
+    .sr-meta{font-size:11px;}
+    .srd-row{font-size:12px;}
+    .srd-wp{font-size:12px;}
+    .srd-btn{font-size:11px;padding:6px;}
+    .sr-actions{padding:10px 12px;gap:6px;}
+    .sr-actions button,.gh-save-btn{height:32px;padding:0 8px;font-size:12px;border-radius:var(--radius-sm);}
+    .spot-header-stats{padding:12px 16px;}
+    .spot-stat-chip{font-size:11px;padding:4px 10px;}
+    .spot-cat-name,.spot-name{font-size:14px;}
+    .spot-cat-desc,.spot-pref,.spot-dates,.spot-cat-count{font-size:11px;}
+    .spot-act-btn{font-size:11px;padding:4px 10px;border-radius:6px;}
+    #stats-content{padding:12px 14px 20px !important;}
+    .stats-section{margin-bottom:20px;}
+    .stats-section-title{font-size:11px;letter-spacing:0.06em;padding-bottom:8px;margin-bottom:10px;}
+    .stats-kv-grid{gap:8px;}
+    .stats-kv{padding:10px 12px;border-radius:var(--radius-sm);}
+    .stats-kv-label,.stats-kv-sub{font-size:11px;}
+    .stats-kv-value{font-size:18px;}
+    .stats-bar-label,.stats-bar-value,.stats-bar-legend-item,.stats-rank-num,.stats-rank-pref{font-size:11px;}
+    .stats-rank-name,.stats-rank-val{font-size:13px;}
+    .stats-rank-item{padding:7px 10px;border-radius:var(--radius-sm);}
+
+    /* ── 地図上のパネル ── */
+    #search-results,#route-panel{border-radius:var(--radius-md);border-color:var(--border-light);box-shadow:0 1px 2px rgba(17,24,39,0.06),0 8px 24px rgba(17,24,39,0.10);}
+    .route-input{height:36px;padding:0 10px;border-radius:var(--radius-sm);}
+    .route-type-btn{height:32px;font-size:12px;border-radius:var(--radius-sm);}
+    #route-go-btn{height:38px;font-size:13px;}
+    #route-reset-btn{height:38px;border-radius:9px;}
+    #add-waypoint-btn{height:32px;font-size:12px;border-radius:var(--radius-sm);}
+    .route-optimize-config{font-size:12px;}
+    #route-optimize-btn,#route-save-btn,#route-overwrite-btn,#route-clear-btn{height:34px;font-size:12px;border-radius:var(--radius-sm);}
+
+    /* ── 出典表記 ── */
+    .data-credit{display:block;flex-shrink:0;padding:8px 16px 10px;border-top:1px solid var(--border-light);font-size:10.5px;line-height:1.5;color:var(--text-dim);background:var(--bg-panel);}
+  }
+  /* 狭めのPC・タブレット横: 記録期間は省いて指標を1行に収める */
+  @media(min-width:769px) and (max-width:1100px){
+    .stat-chip-range{display:none;}
+    .stat-chip{padding:0 16px;}
+  }
 </style>
 </head>
 <body>
@@ -1052,7 +1192,7 @@
     <div class="stat-chip"><span class="label" id="stat-visit-label">訪問</span><span class="value large" id="stat-visited">-</span><span class="label" id="stat-sep">/</span><span class="value" id="stat-total">-</span></div>
     <div class="stat-chip"><span class="label">踏破率</span><span class="value large" id="stat-rate">-</span></div>
     <div class="stat-chip"><span class="label">制覇率</span><span class="value large" id="stat-complete">-</span></div>
-    <div class="stat-chip"><span class="label">期間</span><span class="value" id="stat-range">-</span></div>
+    <div class="stat-chip stat-chip-range"><span class="label">記録期間</span><span class="value" id="stat-range">-</span></div>
   </div>
   <button id="layer-menu-btn" title="レイヤー・凡例" aria-label="レイヤーメニュー" aria-expanded="false"><svg class="btn-icon" width="18" height="18"><use href="#i-layers"/></svg></button>
   <button id="theme-toggle-btn" title="テーマ切替（自動/ライト/ダーク）" aria-label="テーマ切替"><svg class="btn-icon" width="18" height="18"><use href="#i-theme-auto"/></svg></button>
@@ -1219,8 +1359,9 @@
   <div id="tab-stats" class="sidebar-tab-panel">
     <div id="stats-content" style="flex:1;overflow-y:auto;padding:8px 8px 16px;-webkit-overflow-scrolling:touch;"></div>
   </div>
+  <div class="data-credit">出典：「国土数値情報（行政区域データ）」（国土交通省）を加工して作成</div>
 </div>
-<button id="sidebar-toggle">◀</button>
+<button id="sidebar-toggle" title="サイドバーを閉じる" aria-label="サイドバーを閉じる"><svg class="btn-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>
 <div id="sidebar-overlay"></div>
 
 <div id="map-container">
@@ -2588,8 +2729,9 @@
 
   function ringSVG(rate,size=40){
     const r=size/2-4,circ=2*Math.PI*r,off=circ*(1-rate/100);
-    const col=rate>=75?'#2563eb':rate>=25?'#60a5fa':'#cdd1da';
-    return`<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"><circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="#ebedf2" stroke-width="3"/><circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="${col}" stroke-width="3" stroke-dasharray="${circ}" stroke-dashoffset="${off}" stroke-linecap="round"/></svg>`;
+    // 色はテーマ変数で指定（ダークモードでも背景の輪が浮かないように）
+    const col=rate>=75?'var(--visit-3-stroke)':rate>=25?'var(--visit-2-stroke)':'var(--unvisited-stroke)';
+    return`<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"><circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" style="stroke:var(--border-light)" stroke-width="3"/><circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" style="stroke:${col}" stroke-width="3" stroke-dasharray="${circ}" stroke-dashoffset="${off}" stroke-linecap="round"/></svg>`;
   }
   function barHTML(pc){
     const c=prefStats[pc]?.lvCounts||[0,0,0,0];const t=c.reduce((a,b)=>a+b,0);
@@ -2775,9 +2917,9 @@
     let h=`<button class="back-btn" id="back-to-pref">← 都道府県一覧</button>`;
     h+=`<div class="detail-header">`;
     h+=`<div class="dh-name">${p.name}</div>`;
-    h+=`<div class="dh-stats">`;
-    h+=`踏破: ${p.visited} / ${p.total} (${p.rate}%)<br>`;
-    h+=`制覇: ${ps.score} / ${ps.maxScore} (${cr}%)`;
+    h+=`<div class="dh-kpis">`;
+    h+=`<div class="dh-kpi"><span class="dh-kpi-label">踏破率</span><span class="dh-kpi-value accent">${p.rate}<small>%</small></span><span class="dh-kpi-sub">${p.visited} / ${p.total} 市区町村</span></div>`;
+    h+=`<div class="dh-kpi"><span class="dh-kpi-label">制覇率</span><span class="dh-kpi-value">${cr}<small>%</small></span><span class="dh-kpi-sub">${ps.score} / ${ps.maxScore} pt</span></div>`;
     h+=`</div></div>`;
 
     let sorted=[...cities];
@@ -6544,7 +6686,10 @@
   const sidebar=$('sidebar');
   function updateToggleBtn(){
     const collapsed=sidebar.classList.contains('collapsed');
-    $('sidebar-toggle').textContent=collapsed?'▶':'◀';
+    // 矢印の向きは CSS（collapsed 時に回転）で切り替える
+    const label=collapsed?'サイドバーを開く':'サイドバーを閉じる';
+    $('sidebar-toggle').title=label;
+    $('sidebar-toggle').setAttribute('aria-label',label);
     document.body.classList.toggle('sidebar-collapsed',collapsed);
   }
   $('sidebar-toggle').addEventListener('click',()=>{

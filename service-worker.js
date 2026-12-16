@@ -12,7 +12,7 @@
  * - 次回アクセス時に新しい SW がインストールされ、旧キャッシュが削除される
  */
 
-const CACHE_VERSION = 'v7';
+const CACHE_VERSION = 'v8';
 const CACHE_NAME = `toha-map-${CACHE_VERSION}`;
 
 // アプリシェル（最初のロードで確実にキャッシュする主要ファイル）

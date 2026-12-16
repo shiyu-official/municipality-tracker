@@ -1979,6 +1979,31 @@
   });
   const infoWindow=new google.maps.InfoWindow();
 
+  // ── 初期表示: 日本全体 ──
+  // 固定の中心・ズームだと画面サイズやレイアウト（サイドバー幅・スマホのシート）で映り方が変わるため、
+  // 実際に見えている地図の範囲から「北海道〜九州が画面いっぱいに入る」中心とズームを計算する。
+  // ズームは整数なので、はみ出しが 2 割程度までなら大きい方のズームを選ぶ（端の離島が少し切れる程度）。
+  const JAPAN_VIEW={s:30.9,w:128.6,n:45.55,e:145.85};
+  function mercY(lat){const s=Math.sin(lat*Math.PI/180);return 0.5-Math.log((1+s)/(1-s))/(4*Math.PI);}
+  function showJapanView(){
+    const div=$('map');
+    const W=div.clientWidth,H=div.clientHeight;
+    if(!W||!H) return;
+    const pad=mapFitPadding();
+    const availW=Math.max(50,W-pad.left-pad.right),availH=Math.max(50,H-pad.top-pad.bottom);
+    const worldW=(JAPAN_VIEW.e-JAPAN_VIEW.w)/360,worldH=mercY(JAPAN_VIEW.s)-mercY(JAPAN_VIEW.n);
+    const zFit=Math.log2(Math.min(availW/(worldW*256),availH/(worldH*256)));
+    const z=Math.max(3,Math.min(8,Math.floor(zFit+0.3)));
+    const scale=256*Math.pow(2,z);
+    // 日本の中心を「検索バーやシートに隠れない部分」の中央に合わせる
+    const cx=((JAPAN_VIEW.w+JAPAN_VIEW.e)/2)/360+0.5-((pad.left-pad.right)/2)/scale;
+    const cy=(mercY(JAPAN_VIEW.s)+mercY(JAPAN_VIEW.n))/2-((pad.top-pad.bottom)/2)/scale;
+    const lng=(cx-0.5)*360;
+    const lat=Math.atan(Math.sinh(Math.PI*(1-2*cy)))*180/Math.PI;
+    map.setZoom(z);
+    map.setCenter({lat,lng});
+  }
+
   // GeoJSON市区町村ポリゴン
   $('loading-status').textContent=`市区町村ポリゴンを描画中...(${geoData.features.length}件)`;
   await new Promise(r=>setTimeout(r,50)); // UI更新を待つ
@@ -6699,6 +6724,8 @@
   });
   // スマホ: ボトムシート（サイドバーを下からのシートとして表示）
   setupBottomSheet();
+  // 初期表示: 画面の大きさに合わせて日本全体（北海道〜九州）を映す
+  showJapanView();
 
   $('loading').classList.add('hidden');
   setTimeout(()=>$('loading').remove(),500);
